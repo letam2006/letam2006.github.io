@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Malody譜面画像出力</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#eceeec; --panel:#ffffff; --panel2:#f4f6f4; --ink:#16191b; --muted:#5c666b;
+    --line:#d7dbd8; --accent:#0f766e; --accent-ink:#ffffff; --accent2:#d97706;
+    --danger:#b42318; --chip:#e6f2f0;
+    --shadow:0 10px 30px rgba(20,30,28,.10);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101315; --panel:#191d20; --panel2:#20252a; --ink:#eef2f1; --muted:#9aa6a8;
+      --line:#2e353a; --accent:#2dd4bf; --accent-ink:#06231f; --accent2:#fbbf24;
+      --danger:#fda29b; --chip:#12312c;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:"Noto Sans JP",system-ui,-apple-system,"Hiragino Kaku Gothic ProN",sans-serif;line-height:1.6}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font-family:inherit;cursor:pointer}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 56px}
+  .lead{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin:6px 0 16px}
+  .lead h1{font-size:clamp(24px,4.5vw,38px);line-height:1.2;margin:0;font-weight:900;letter-spacing:.01em}
+  .lead p{margin:6px 0 0;color:var(--muted);font-size:14px;max-width:640px}
+  .lead .keys{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.14em}
+  /* Drop zone */
+  .drop{background:var(--panel);border:2px dashed var(--line);border-radius:14px;padding:26px 20px;text-align:center;transition:border-color .15s, background .15s;box-shadow:var(--shadow)}
+  .drop.drag{border-color:var(--accent);background:var(--chip)}
+  .drop strong{font-size:18px;display:block}
+  .drop .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .drop .formats{font-family:"IBM Plex Mono",monospace;font-size:12px;margin-top:10px;color:var(--muted)}
+  .drop .formats b{color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:0 2px}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:9px 16px;font-weight:700;font-size:14px}
+  label.btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.25rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  /* ファイル入力自体は表示せず、<label for="fileInput"> から開く。
+     以前の不具合の原因はここの隠し方ではなく accept 属性だった（下の input 参照） */
+  .file-hidden{display:none}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn.big{font-size:16px;padding:12px 22px;border-radius:12px;width:100%}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn:active{transform:translateY(1px)}
+  .msg{margin-top:12px;font-size:13.5px;display:none}
+  .msg.err{display:block;color:var(--danger);font-weight:700}
+  .msg.ok{display:block;color:var(--accent);font-weight:700}
+  /* mc chooser */
+  .chooser{display:none;margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+  .chooser.show{display:block}
+  .chooser h2{font-size:15px;margin:0 0 4px}
+  .chooser p{margin:0 0 12px;color:var(--muted);font-size:13px}
+  .mclist{display:grid;gap:8px}
+  .mcitem{display:flex;gap:12px;align-items:center;text-align:left;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--ink)}
+  .mcitem.sel{border-color:var(--accent);background:var(--chip)}
+  .mcitem .nm{font-weight:700;font-size:14px;word-break:break-all}
+  .mcitem .mt{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted)}
+  .mcitem .badge{margin-left:auto;flex:none;font-size:11px;font-weight:700;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 10px}
+  /* Workspace */
+  .work{display:none;margin-top:20px;gap:18px;align-items:start}
+  .work.show{display:grid;grid-template-columns:320px 1fr}
+  @media (max-width:860px){.work.show{grid-template-columns:1fr}}
+  .side{display:grid;gap:14px}
+  @media (min-width:861px){.side{position:sticky;top:16px}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+  .card h2{font-size:14px;margin:0 0 12px;letter-spacing:.06em}
+  .info-grid{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13.5px}
+  .info-grid dt{color:var(--muted);font-weight:500;white-space:nowrap}
+  .info-grid dd{margin:0;font-weight:700;word-break:break-word}
+  .info-grid dd.mono{font-family:"IBM Plex Mono",monospace;font-weight:600}
+  .songtitle{font-size:17px;font-weight:900;line-height:1.35;margin-bottom:2px}
+  .songartist{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .ctl{margin-bottom:14px}
+  .ctl:last-child{margin-bottom:0}
+  .ctl label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px}
+  .ctl label output{font-family:"IBM Plex Mono",monospace;color:var(--accent);font-weight:600}
+  .ctl input[type="range"]{width:100%;accent-color:var(--accent);min-height:2rem}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{flex:1;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:7px 6px;font-size:12.5px;font-weight:700;white-space:nowrap}
+  .seg button.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .colorrow{display:flex;gap:14px;flex-wrap:wrap}
+  .colorrow .citem{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+  .colorrow input[type="color"]{width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer;min-height:2rem}
+  .colorrow .hex{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted);font-weight:600}
+  .warn{display:none;font-size:12.5px;color:var(--danger);font-weight:700;margin-top:10px}
+  .warn.show{display:block}
+  .note-small{font-size:12px;color:var(--muted);margin-top:10px}
+  /* Preview */
+  .preview-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);min-width:0}
+  .preview-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .preview-head h2{font-size:14px;margin:0;letter-spacing:.06em}
+  .preview-head .dims{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+  .canvas-holder{text-align:center;background:repeating-conic-gradient(rgba(128,128,128,.10) 0% 25%, transparent 0% 50%) 0 0/22px 22px;border-radius:10px;padding:14px 8px;overflow:hidden}
+  canvas#chart{max-width:100%;height:auto;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.30)}
+  .howto{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:var(--shadow)}
+  .howto h2{font-size:15px;margin:0 0 8px}
+  .howto ol{margin:0;padding-left:20px;font-size:13.5px;color:var(--muted)}
+  .howto ol b{color:var(--ink)}
+  footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lead">
+    <div>
+      <div class="keys">MALODY · KEY MODE · 4K / 5K / 6K / 7K / 8K+</div>
+      <h1>Malodyの譜面を、画像にする。</h1>
+      <p>Keyモードの譜面ファイル（.mc / .mcz）を読み込むと、レーン譜面をその場で描画してPNG画像として書き出せます。ファイルはブラウザの中だけで処理され、どこにも送信されません。</p>
+    </div>
+  </div>
+
+  <section class="drop" id="drop">
+    <strong>譜面ファイルをここにドロップ</strong>
+    <div class="sub">Malodyのエディタで書き出した譜面セット（.mcz）や、譜面単体（.mc）に対応しています</div>
+    <div class="formats"><b>.mcz</b> 譜面セット（ZIP） <b>.mc</b> 譜面単体（JSON）</div>
+    <div class="btnrow">
+      <label class="btn primary" id="pickBtn" for="fileInput">ファイルを選ぶ</label>
+      <button class="btn" id="sampleBtn" type="button">サンプル譜面で試す</button>
+    </div>
+    <div class="sub" style="margin-top:10px">iPhone / iPad では「ファイルを選ぶ」から「ファイル」アプリを開き、<b>.mcz</b> または <b>.mc</b> を選んでください。</div>
+    <!-- accept は付けない：iOS は .mc / .mcz のような未知の拡張子を accept に書くと
+         ファイルアプリ側で対象ファイルがグレーアウトして選べなくなるため。
+         形式の判定は読み込み後にファイル名と中身（ZIP / JSON）で行う -->
+    <input type="file" id="fileInput" class="file-hidden">
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+
+  <section class="chooser" id="chooser" aria-label=".mcの選択">
+    <h2>この .mcz には譜面が <span id="mcCount">0</span> 件入っています</h2>
+    <p>画像化したい譜面を選んでください。音声・画像ファイルは自動で無視されています。</p>
+    <div class="mclist" id="mcList"></div>
+  </section>
+
+  <div class="work" id="work">
+    <div class="side">
+      <div class="card">
+        <div class="songtitle" id="infoTitle">—</div>
+        <div class="songartist" id="infoArtist">—</div>
+        <dl class="info-grid">
+          <dt>譜面名 (version)</dt><dd id="infoDiff">—</dd>
+          <dt>曲名</dt><dd id="infoSong">—</dd>
+          <dt>制作者</dt><dd id="infoCreator">—</dd>
+          <dt>キー数</dt><dd class="mono" id="infoKeys">—</dd>
+          <dt>ノーツ数</dt><dd class="mono" id="infoNotes">—</dd>
+          <dt>ロング</dt><dd class="mono" id="infoLongs">—</dd>
+          <dt>BPM</dt><dd class="mono" id="infoBpm">—</dd>
+          <dt>小節数</dt><dd class="mono" id="infoBars">—</dd>
+          <dt>曲の長さ（推定）</dt><dd class="mono" id="infoLen">—</dd>
+        </dl>
+        <div class="warn" id="modeWarn"></div>
+      </div>
+
+      <div class="card">
+        <h2>描画設定</h2>
+        <div class="ctl">
+          <label>譜面の向き</label>
+          <div class="seg" id="segDir">
+            <button type="button" data-v="up" class="sel">下 → 上（デフォルト）</button>
+            <button type="button" data-v="down">上 → 下</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">デフォルトは最初の小節が一番下、最後の小節が一番上になる「下 → 上」です。</div>
+        </div>
+        <div class="ctl">
+          <label>1拍あたりの高さ <output id="oBeat">100px</output></label>
+          <input type="range" id="rBeat" min="12" max="200" step="2" value="100">
+          <div class="note-small" style="margin-top:4px">デフォルト100pxで、1小節＝4拍＝400pxになります。参考画像のようにノーツ同士がくっつかず、1つ1つ間が空いて見える間隔です。縦に長くなっても、パネル高さ上限（初期設定12,000px）で隣の列へ折り返すので、1枚に収まります。</div>
+        </div>
+        <div class="ctl">
+          <label>レーン幅 <output id="oLane">52px</output></label>
+          <input type="range" id="rLane" min="36" max="84" step="2" value="52">
+        </div>
+        <div class="ctl">
+          <label>ノーツの太さ <output id="oNoteH">14px</output></label>
+          <input type="range" id="rNoteH" min="4" max="28" step="1" value="14">
+          <div class="note-small" style="margin-top:4px">太いカプセル型で描きます。同じ拍でもレーンごとに分割して描くので、隣り合うノーツが繋がって見えることはありません。</div>
+        </div>
+        <div class="ctl">
+          <label>ノーツの幅（レーン幅に対して） <output id="oNoteW">80%</output></label>
+          <input type="range" id="rNoteW" min="40" max="100" step="1" value="80">
+          <div class="note-small" style="margin-top:4px">デフォルト80%で、隣のレーンのノーツとの間にレーン幅の約20%分の隙間が空き、1つ1つのノーツが分かります。100%にすると隙間はなくなります。</div>
+        </div>
+        <div class="ctl">
+          <label>ノーツとホールドの色</label>
+          <div class="colorrow">
+            <span class="citem"><input type="color" id="cNote" value="#e5484d"> ノーツ <span class="hex" id="hexNote">#e5484d</span></span>
+            <span class="citem"><input type="color" id="cHold" value="#9d6bff"> ホールド <span class="hex" id="hexHold">#9d6bff</span></span>
+          </div>
+          <div class="note-small" style="margin-top:6px">ノーツは選んだ色のカプセル型で、上部に明るいハイライトを入れて黒背景でも目立つように描きます。ホールドは選んだ色の半透明の塗り＋同じ色の枠で描かれます。</div>
+        </div>
+        <div class="ctl">
+          <label>パネルの決め方</label>
+          <div class="seg" id="segPanelMode">
+            <button type="button" data-v="bars" class="sel">小節数で決める</button>
+            <button type="button" data-v="count">パネル数で決める</button>
+            <button type="button" data-v="auto">高さ上限で自動</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">各パネル内は下から上へ進み（向き設定が「下 → 上」の場合）、パネルは左から右へ時間順に並びます。「小節数で決める」では下の折り返し小節数（デフォルト30小節）がそのまま1パネルの小節数になります。「高さ上限で自動」ではパネル高さ上限から小節数を計算します。</div>
+        </div>
+        <div class="ctl">
+          <label>折り返し小節数（1パネルあたり） <output id="oWrapBars">30小節</output></label>
+          <input type="range" id="rWrapBars" min="4" max="48" step="1" value="30">
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <input type="number" id="nWrapBars" min="1" max="200" step="1" value="30" style="width:96px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--ink);font-family:'IBM Plex Mono',monospace;font-weight:600" aria-label="折り返し小節数（数値入力）">
+            <span style="font-size:12.5px;color:var(--muted)">小節ごとに折り返す（1〜200）</span>
+          </div>
+          <div class="seg" id="segPerCol" style="margin-top:8px">
+            <button type="button" data-v="8">8小節</button>
+            <button type="button" data-v="16">16小節</button>
+            <button type="button" data-v="24">24小節</button>
+            <button type="button" data-v="30" class="sel">30小節</button>
+            <button type="button" data-v="40">40小節</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">デフォルトは30小節です。スライダー・数値入力・プリセットのどれで変えても、プレビューとPNG出力にすぐ反映されます。初期設定（1拍100px）では30小節＝1パネル約12,000pxになります。40小節など大きくすると1パネルが縦に長くなり、Canvas上限に近づくため、その場合は警告が出ます。</div>
+        </div>
+        <div class="ctl">
+          <label>パネル数 <output id="oPanels">6パネル</output></label>
+          <input type="range" id="rPanels" min="1" max="24" step="1" value="6">
+          <div class="note-small" style="margin-top:4px">「パネル数で決める」のときに使います。全小節をこの数のパネルに均等に分けます（1パネルあたりの小節数＝全小節÷パネル数）。</div>
+        </div>
+        <div class="ctl">
+          <label>パネル高さ上限（書き出し時）</label>
+          <div class="seg" id="segPanelMax">
+            <button type="button" data-v="6000">6,000px</button>
+            <button type="button" data-v="9000">9,000px</button>
+            <button type="button" data-v="12000" class="sel">12,000px</button>
+            <button type="button" data-v="15000">15,000px</button>
+            <button type="button" data-v="0">制限なし</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">目安は12,000px（＝初期設定では30小節分）です。「高さ上限で自動」のときに、この高さに収まる小節数で折り返します。「小節数で決める／パネル数で決める」では指定が優先され、パネルの縦がこの上限やCanvas上限（約16,000px）を超えると警告が出ます。</div>
+          <div class="note-small" id="panelInfo" style="margin-top:6px;font-weight:700;color:var(--accent)"></div>
+        </div>
+        <div class="ctl">
+          <label>テーマ</label>
+          <div class="seg" id="segTheme">
+            <button type="button" data-v="dark" class="sel">ダーク</button>
+            <button type="button" data-v="light">ライト</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label>表示</label>
+          <div class="seg" id="segOpts">
+            <button type="button" data-v="bars" class="sel">小節番号</button>
+            <button type="button" data-v="bpm" class="sel">BPM</button>
+            <button type="button" data-v="sub" class="sel">細かい拍線</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label>書き出し倍率</label>
+          <div class="seg" id="segScale">
+            <button type="button" data-v="1" class="sel">1倍</button>
+            <button type="button" data-v="2">2倍（高解像度）</button>
+            <button type="button" data-v="3">3倍</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">初期設定は1倍です。1パネル30小節・1拍100pxでは縦が約12,000pxになるため、2倍以上にするとCanvas上限を超えやすくなります（その場合は折り返し小節数を減らしてください）。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>書き出し</h2>
+        <div class="ctl">
+          <label>書き出し方法</label>
+          <div class="seg" id="segExport">
+            <button type="button" data-v="wrap" class="sel">1枚に折り返し（推奨）</button>
+            <button type="button" data-v="split">パネルごとに分割</button>
+          </div>
+          <div class="note-small" style="margin-top:6px">「1枚に折り返し」では、折り返し小節数（初期設定30小節）ごとに隣の列へ折り返した状態で、譜面全体を1枚のPNGにします。1拍100pxで1列だけだと縦約37,000px級になりますが、折り返しで上限以下に収まります。「パネルごとに分割」ではパネル1つにつき1枚ずつPNGを出力します。</div>
+        </div>
+        <button class="btn primary big" id="exportBtn" type="button">PNG画像をダウンロード</button>
+        <div class="warn" id="exportWarn"></div>
+        <div class="warn" id="sizeWarn"></div>
+        <div class="note-small" id="exportInfo">分割時はファイル名の末尾に小節範囲（例：_bars001-008）が付きます。ブラウザが複数ダウンロードの許可を求めた場合は許可してください。</div>
+      </div>
+    </div>
+
+    <div class="preview-card">
+      <div class="preview-head">
+        <h2>プレビュー</h2>
+        <span class="dims" id="dims"></span>
+      </div>
+      <div class="canvas-holder">
+        <canvas id="chart" width="400" height="600"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <section class="howto">
+    <h2>使い方</h2>
+    <ol>
+      <li>Malodyのエディタ／コミュニティから譜面を書き出します（譜面セットは <b>.mcz</b>、譜面単体は <b>.mc</b>）。</li>
+      <li>このページにファイルをドロップするか、「ファイルを選ぶ」から読み込みます。.mczの中に譜面が複数ある場合は一覧から選びます。</li>
+      <li>キー数（4K・7Kなど）は譜面から自動で判定します。譜面は初期設定で <b>下から上へ進み</b>（最初の小節が一番下）、パネルごとに区切られて<b>左から右へ時間順</b>に並びます。初期設定では30小節（＝1パネル約12,000px）ごとに隣のパネルへ折り返します。小節番号は左に大きく表示されます。ノーツは同じ拍でもレーンごとに分かれて描かれます。向き・1拍あたりの高さ（初期設定100px＝1小節400px）・ノーツの太さ（初期設定14pxの赤いカプセル型）や色・1パネルあたりの小節数・パネル数・パネル高さ上限はすべて描画設定で変えられます。</li>
+      <li><b>「PNG画像をダウンロード」</b>で譜面画像を保存できます。初期設定では折り返した譜面全体が1枚のPNGになります。SNSでの譜面紹介や、配置の確認・共有にどうぞ。</li>
+    </ol>
+  </section>
+
+  <footer>対応モード：Keyモード（列数は譜面の mode_ext.column から自動判定）／ .mc 以外のファイル（音声・背景画像など）は読み込み時に無視されます</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+
+var state = {
+  chart: null,        // parsed & analyzed chart
+  fileName: "",
+  mcFiles: [],        // [{name, text, chart|null, error}]
+  settings: { pxBeat:100, laneW:52, perCol:30, panelMode:"bars", panelCount:6, panelMaxH:12000, dir:"up", theme:"dark", bars:true, bpm:true, sub:true, scale:1, noteH:14, noteWPct:80, noteColor:"#e5484d", holdColor:"#9d6bff", exportMode:"wrap" }
+};
+
+/* ---------- beat handling ----------
+   Malody beat = [measure, numerator, denominator]
+   position (in measures) = measure + numerator/denominator */
+function beatPos(beat){
+  if(!beat || beat.length < 3) return 0;
+  var den = Number(beat[2]) || 1;
+  return Number(beat[0]||0) + Number(beat[1]||0)/den;
+}
+function fmtTime(sec){
+  sec = Math.max(0, Math.round(sec));
+  var m = Math.floor(sec/60), s = sec%60;
+  return m + ":" + (s<10?"0":"") + s;
+}
+
+/* ---------- chart parsing ---------- */
+function parseChart(text, fileName){
+  var raw;
+  try { raw = JSON.parse(text.replace(/^\uFEFF/, "")); }
+  catch(e){ throw new Error("JSONとして読み込めませんでした（.mcファイルの形式を確認してください）"); }
+  if(!raw || !Array.isArray(raw.note)) throw new Error("note 配列が見つかりません。Malodyの .mc ファイルではない可能性があります。");
+
+  var meta = raw.meta || {};
+  var song = meta.song || {};
+  var modeExt = meta.mode_ext || {};
+  var column = parseInt(modeExt.column, 10);
+
+  var notes = [], maxCol = -1, maxPos = 0;
+  raw.note.forEach(function(n){
+    if(n.column === undefined || n.column === null) return; // sound-only / BGM notes
+    var col = parseInt(n.column, 10);
+    if(isNaN(col) || col < 0) return;
+    var start = beatPos(n.beat);
+    var end = (n.endbeat) ? beatPos(n.endbeat) : null;
+    if(end !== null && end <= start) end = null;
+    notes.push({ col:col, start:start, end:end });
+    if(col > maxCol) maxCol = col;
+    if(start > maxPos) maxPos = start;
+    if(end && end > maxPos) maxPos = end;
+  });
+  if(notes.length === 0) throw new Error("描画できるノーツ（column付き）が見つかりませんでした。Keyモードの譜面か確認してください。");
+  if(!column || isNaN(column) || column < 1) column = maxCol + 1;
+  if(maxCol + 1 > column) column = maxCol + 1;
+  notes.sort(function(a,b){ return a.start - b.start || a.col - b.col; });
+
+  var times = [];
+  if(Array.isArray(raw.time)){
+    raw.time.forEach(function(t){
+      var bpm = Number(t.bpm);
+      if(bpm && bpm > 0) times.push({ pos: beatPos(t.beat), bpm: bpm });
+    });
+    times.sort(function(a,b){ return a.pos - b.pos; });
+  }
+  if(times.length === 0) times = [{ pos:0, bpm:120 }];
+
+  var totalBars = Math.floor(maxPos) + 1;
+  // estimated duration: 4 beats per measure
+  var duration = 0, bpms = times.map(function(t){return t.bpm;});
+  for(var i=0;i<times.length;i++){
+    var until = (i+1 < times.length) ? times[i+1].pos : totalBars;
+    var from = Math.max(times[i].pos, i===0 ? 0 : times[i].pos);
+    duration += Math.max(0, until - from) * 4 * 60 / times[i].bpm;
+  }
+  var longs = notes.filter(function(n){ return n.end !== null; }).length;
+
+  return {
+    title: song.title || meta.title || "(タイトルなし)",
+    artist: song.artist || "",
+    creator: meta.creator || "",
+    version: meta.version || "",
+    chartName: meta.version || song.title || meta.title || "(譜面名なし)",
+    mode: (meta.mode === undefined ? 0 : meta.mode),
+    column: column,
+    notes: notes, longs: longs,
+    times: times,
+    bpmMin: Math.min.apply(null, bpms), bpmMax: Math.max.apply(null, bpms),
+    totalBars: totalBars, duration: duration,
+    fileName: fileName || ""
+  };
+}
+
+/* ---------- ZIP (.mcz) extraction ----------
+   .mcz is a ZIP. Primary: built-in reader (store / deflate-raw via DecompressionStream).
+   Fallback: JSZip if the native path is unavailable. */
+async function decompressRaw(bytes, method){
+  if(method === 0) return bytes;
+  if(method === 8){
+    if(typeof DecompressionStream === "undefined") throw new Error("no-ds");
+    var ds = new DecompressionStream("deflate-raw");
+    var stream = new Blob([bytes]).stream().pipeThrough(ds);
+    var buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  throw new Error("unsupported compression method: " + method);
+}
+async function unzipNative(buffer){
+  var view = new DataView(buffer);
+  var bytes = new Uint8Array(buffer);
+  var eocd = -1;
+  var start = Math.max(0, bytes.length - 22 - 65536);
+  for(var i = bytes.length - 22; i >= start; i--){
+    if(view.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  }
+  if(eocd < 0) throw new Error("ZIPの終端レコードが見つかりません");
+  var count = view.getUint16(eocd + 10, true);
+  var off = view.getUint32(eocd + 16, true);
+  var entries = [];
+  var p = off;
+  for(var k = 0; k < count; k++){
+    if(view.getUint32(p, true) !== 0x02014b50) break;
+    var method = view.getUint16(p + 10, true);
+    var compSize = view.getUint32(p + 20, true);
+    var nameLen = view.getUint16(p + 28, true);
+    var extraLen = view.getUint16(p + 30, true);
+    var commentLen = view.getUint16(p + 32, true);
+    var localOff = view.getUint32(p + 42, true);
+    var name = new TextDecoder("utf-8").decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    entries.push({ name:name, method:method, compSize:compSize, localOff:localOff });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  var mcEntries = entries.filter(function(e){ return /\.mc$/i.test(e.name) && e.compSize >= 0 && !e.name.endsWith("/"); });
+  var out = [];
+  for(var j = 0; j < mcEntries.length; j++){
+    var e = mcEntries[j];
+    if(view.getUint32(e.localOff, true) !== 0x04034b50) continue;
+    var lNameLen = view.getUint16(e.localOff + 26, true);
+    var lExtraLen = view.getUint16(e.localOff + 28, true);
+    var dataStart = e.localOff + 30 + lNameLen + lExtraLen;
+    var comp = bytes.subarray(dataStart, dataStart + e.compSize);
+    var raw = await decompressRaw(comp, e.method);
+    out.push({ name: e.name.split("/").pop(), fullName: e.name, text: new TextDecoder("utf-8").decode(raw) });
+  }
+  return out;
+}
+async function unzipMc(buffer){
+  try {
+    var res = await unzipNative(buffer);
+    return res;
+  } catch(err) {
+    if(window.JSZip){
+      var zip = await window.JSZip.loadAsync(buffer);
+      var out = [];
+      var names = Object.keys(zip.files).filter(function(n){ return /\.mc$/i.test(n) && !zip.files[n].dir; });
+      for(var i=0;i<names.length;i++){
+        var text = await zip.files[names[i]].async("string");
+        out.push({ name: names[i].split("/").pop(), fullName: names[i], text: text });
+      }
+      return out;
+    }
+    throw new Error(".mcz（ZIP）の解凍に失敗しました");
+  }
+}
+
+/* ---------- messaging ---------- */
+function showMsg(text, kind){
+  var m = $("msg");
+  m.textContent = text || "";
+  m.className = "msg" + (kind ? " " + kind : "");
+  if(!text) m.style.display = "none"; else m.style.display = "block";
+}
+
+/* ---------- file loading ---------- */
+async function loadFile(file){
+  showMsg("");
+  $("chooser").classList.remove("show");
+  state.mcFiles = [];
+  var name = file.name || "chart";
+  try {
+    if(/\.mc$/i.test(name) || /\.json$/i.test(name)){
+      var text = await file.text();
+      setChart(parseChart(text, name), name);
+      showMsg("「" + name + "」を読み込みました", "ok");
+    } else {
+      // .mcz / .zip はもちろん、iOSの「ファイル」アプリ経由で拡張子が変わった／
+      // 落ちたファイルも、中身（JSONなら "{"、ZIPなら "PK"）で判定して受け付ける。
+      // accept を付けていないため、ここに来るファイル名は保証されない。
+      var buf = await file.arrayBuffer();
+      var headBytes = new Uint8Array(buf.slice(0, 4));
+      var head = new TextDecoder("utf-8").decode(new Uint8Array(buf.slice(0, 2)));
+      var isZip = headBytes.length >= 2 && headBytes[0] === 0x50 && headBytes[1] === 0x4B; // "PK"
+      if(head.charAt(0) === "{" || head.charAt(0) === "["){
+        setChart(parseChart(new TextDecoder("utf-8").decode(buf), name), name);
+        showMsg("「" + name + "」を読み込みました", "ok");
+        return;
+      }
+      if(!isZip && !/\.(mcz|zip)$/i.test(name)){
+        throw new Error("対応形式は .mc / .mcz です（中身がJSONでもZIPでもありませんでした）");
+      }
+      var mcs = await unzipMc(buf);
+      if(mcs.length === 0) throw new Error("この .mcz の中に .mc ファイルが見つかりませんでした");
+      state.mcFiles = mcs;
+      if(mcs.length === 1){
+        setChart(parseChart(mcs[0].text, mcs[0].name), mcs[0].name);
+        showMsg("「" + name + "」から譜面「" + mcs[0].name + "」を読み込みました", "ok");
+      } else {
+        renderChooser();
+        showMsg("「" + name + "」に譜面が " + mcs.length + " 件あります。下の一覧から選んでください", "ok");
+        // preselect first so preview isn't empty
+        try { setChart(parseChart(mcs[0].text, mcs[0].name), mcs[0].name); markSelected(0); } catch(e){}
+      }
+    }
+  } catch(err){
+    showMsg("読み込みエラー：" + (err.message || err), "err");
+  }
+}
+function renderChooser(){
+  $("mcCount").textContent = state.mcFiles.length;
+  var list = $("mcList");
+  list.innerHTML = "";
+  state.mcFiles.forEach(function(f, idx){
+    var metaLine = "", title = f.name;
+    try {
+      var c = parseChart(f.text, f.name);
+      // 一覧の譜面名も meta.version から取得する
+      title = c.chartName || c.version || c.title;
+      metaLine = c.title + " ・ " + c.column + "K ・ " + c.notes.length + " notes ・ BPM " + (c.bpmMin === c.bpmMax ? c.bpmMin : c.bpmMin + "–" + c.bpmMax);
+      f._ok = true;
+    } catch(e){ metaLine = "読み込み不可：" + e.message; f._ok = false; }
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "mcitem"; b.dataset.idx = idx;
+    b.innerHTML = "";
+    var left = document.createElement("span");
+    var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = title;
+    var mt = document.createElement("span"); mt.className = "mt"; mt.textContent = f.name + (metaLine ? "　" + metaLine : "");
+    left.appendChild(nm); left.appendChild(document.createElement("br")); left.appendChild(mt);
+    b.appendChild(left);
+    if(idx === 0){ var bd = document.createElement("span"); bd.className = "badge"; bd.textContent = "選択中"; b.appendChild(bd); }
+    b.addEventListener("click", function(){
+      try { setChart(parseChart(f.text, f.name), f.name); markSelected(idx); showMsg("「" + f.name + "」を表示しています", "ok"); }
+      catch(e){ showMsg("読み込みエラー：" + e.message, "err"); }
+    });
+    list.appendChild(b);
+  });
+  $("chooser").classList.add("show");
+}
+function markSelected(idx){
+  var items = $("mcList").querySelectorAll(".mcitem");
+  items.forEach(function(it, i){
+    it.classList.toggle("sel", i === idx);
+    var bd = it.querySelector(".badge");
+    if(i === idx && !bd){ var s = document.createElement("span"); s.className = "badge"; s.textContent = "選択中"; it.appendChild(s); }
+    if(i !== idx && bd){ bd.remove(); }
+  });
+}
+
+/* ---------- apply chart ---------- */
+function setChart(chart, fileName){
+  state.chart = chart; state.fileName = fileName || chart.fileName || "";
+  // 譜面名は meta.version から取得する（Malodyでは version が譜面名）
+  $("infoTitle").textContent = chart.chartName || chart.version || chart.title;
+  $("infoArtist").textContent = chart.title + (chart.artist ? " ／ " + chart.artist : "");
+  $("infoDiff").textContent = chart.version || "—";
+  $("infoSong").textContent = chart.title || "—";
+  $("infoCreator").textContent = chart.creator || "—";
+  $("infoKeys").textContent = chart.column + "K";
+  $("infoNotes").textContent = chart.notes.length.toLocaleString("ja-JP");
+  $("infoLongs").textContent = chart.longs.toLocaleString("ja-JP");
+  $("infoBpm").textContent = chart.bpmMin === chart.bpmMax ? String(chart.bpmMin) : chart.bpmMin + " – " + chart.bpmMax;
+  $("infoBars").textContent = chart.totalBars;
+  $("infoLen").textContent = fmtTime(chart.duration);
+  var w = $("modeWarn");
+  if(chart.mode !== 0){ w.textContent = "注意：この譜面の meta.mode は " + chart.mode + " で、Keyモード（0）以外として記録されています。column 情報に基づいて描画しています。"; w.classList.add("show"); }
+  else w.classList.remove("show");
+  $("work").classList.add("show");
+  renderPreview();
+}
+
+/* ---------- drawing ---------- */
+var THEMES = {
+  dark:  { bg:"#000000", header:"#000000", laneA:"#050505", laneB:"#0d0d10", laneLine:"#2b2b30", barLine:"#9a9aa2", beatLine:"#34343a", subLine:"#1d1d21", text:"#ffffff", sub:"#a1a1aa", bpm:"#ffb454", noteEdge:"rgba(0,0,0,.5)", sectionAlt:"rgba(255,255,255,.045)", badgeBg:"#1c1c1f", badgeText:"#ffffff" },
+  light: { bg:"#f7f7f4", header:"#f7f7f4", laneA:"#ffffff", laneB:"#eceff2", laneLine:"#c9ced6", barLine:"#4a4f57", beatLine:"#b9bec7", subLine:"#dde0e5", text:"#1c1f24", sub:"#6b7280", bpm:"#b45309", noteEdge:"rgba(0,0,0,.28)", sectionAlt:"rgba(30,60,160,.05)", badgeBg:"#e3e7ee", badgeText:"#2a3040" }
+};
+var PANEL_DEFAULT_BARS = 30;
+function effectiveBarsPerPanel(chart, s){
+  // 折り返し小節数（1パネルあたり）を決める。デフォルト30小節。
+  var total = Math.max(1, chart.totalBars);
+  var bars;
+  if(chart._forceBars && chart._forceBars > 0) bars = chart._forceBars;
+  else if(s.panelMode === "count") bars = Math.ceil(total / Math.max(1, s.panelCount || 1));
+  else if(s.panelMode === "auto"){
+    // パネル高さ上限（初期設定12,000px・譜面本体の高さ）から計算する
+    var measureBase = s.pxBeat * 4;
+    var maxH = (s.panelMaxH && s.panelMaxH > 0) ? s.panelMaxH : 12000;
+    bars = Math.max(1, Math.floor(maxH / measureBase));
+  } else {
+    // "bars"：折り返し小節数の指定（スライダー／数値入力／プリセット）をそのまま使う
+    bars = (s.perCol && s.perCol > 0) ? s.perCol : PANEL_DEFAULT_BARS;
+  }
+  bars = Math.floor(bars);
+  if(!(bars > 0)) bars = PANEL_DEFAULT_BARS;
+  return Math.min(bars, total);
+}
+function drawChart(canvas, scale){
+  var chart = state.chart, s = state.settings, th = THEMES[s.theme];
+  var laneW = s.laneW * scale, measureH = s.pxBeat * 4 * scale; // 1小節 = 4拍
+  var gutterL = (s.bars ? 76 : 14) * scale;
+  var gutterR = (s.bpm ? 64 : 14) * scale;
+  var headerH = 96 * scale, footerH = 30 * scale;
+  var chartW = laneW * chart.column;
+  // --- 折り返し小節数ごとにパネル（列）へ区切る。各パネル内は下→上、パネルは左→右に時間順 ---
+  var perCol = effectiveBarsPerPanel(chart, s);
+  var numCols = Math.max(1, Math.ceil(chart.totalBars / perCol));
+  var colGap = (numCols > 1) ? 30 * scale : 0;
+  var colW = gutterL + chartW + gutterR;
+  var sectionH = (numCols > 1) ? 26 * scale : 0;
+  var chartTop = headerH + sectionH;
+  var colFullH = measureH * perCol;
+  var W = Math.round(numCols * colW + (numCols - 1) * colGap);
+  var H = Math.round(chartTop + colFullH + footerH);
+  canvas.width = W; canvas.height = H;
+  var ctx = canvas.getContext("2d");
+
+  function colStart(c){ return c * perCol; }
+  function colEnd(c){ return Math.min(chart.totalBars, (c + 1) * perCol); }
+  function colX(c){ return c * (colW + colGap) + gutterL; }
+  function colBot(c){ return chartTop + (colEnd(c) - colStart(c)) * measureH; }
+  function colOf(pos){
+    var c = Math.floor(pos / perCol);
+    if(c >= numCols) c = numCols - 1;
+    if(c < 0) c = 0;
+    return c;
+  }
+  function posY(c, pos){
+    if(s.dir === "down") return chartTop + (pos - colStart(c)) * measureH;
+    return colBot(c) - (pos - colStart(c)) * measureH;
+  }
+  // bg + header
+  ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = th.text;
+  ctx.font = "900 " + (26*scale) + "px 'Noto Sans JP', sans-serif";
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  // ヘッダーの譜面名は meta.version を使う
+  var title = chart.chartName || chart.version || chart.title;
+  ctx.fillText(title, 16*scale, 38*scale, W - 32*scale);
+  ctx.font = "500 " + (13.5*scale) + "px 'Noto Sans JP', sans-serif";
+  ctx.fillStyle = th.sub;
+  var sub1 = chart.title + (chart.artist ? "　／　" + chart.artist : "") + "　／　chart by " + (chart.creator || "—");
+  ctx.fillText(sub1, 16*scale, 60*scale, W - 32*scale);
+  ctx.font = "600 " + (12.5*scale) + "px 'IBM Plex Mono', monospace";
+  var bpmTxt = chart.bpmMin === chart.bpmMax ? String(chart.bpmMin) : chart.bpmMin + "-" + chart.bpmMax;
+  var layoutTxt = (numCols > 1) ? " ・ " + perCol + "小節 × " + numCols + "パネル" : "";
+  var stats = chart.column + "K ・ " + chart.notes.length + " notes (LN " + chart.longs + ") ・ BPM " + bpmTxt + " ・ " + chart.totalBars + " bars ・ " + fmtTime(chart.duration) + layoutTxt;
+  ctx.fillText(stats, 16*scale, 80*scale, W - 32*scale);
+
+  // 列ごとに描画
+  for(var ci = 0; ci < numCols; ci++){
+    var cx = colX(ci), cTop = chartTop, cBot = colBot(ci), cH = cBot - cTop;
+    var mStart = colStart(ci), mEnd = colEnd(ci);
+    // 列の小節範囲ラベル
+    if(numCols > 1){
+      ctx.fillStyle = th.sub;
+      ctx.font = "700 " + (12*scale) + "px 'IBM Plex Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("小節 " + (mStart + 1 + (chart._barOffset||0)) + " – " + (mEnd + (chart._barOffset||0)), cx + chartW / 2, headerH + 17*scale);
+      ctx.textAlign = "left";
+      // 列の区切りを分かりやすくする縦のガイド
+      if(ci > 0){
+        ctx.strokeStyle = th.laneLine; ctx.lineWidth = 1 * scale;
+        ctx.setLineDash([3*scale, 5*scale]);
+        var gx = cx - gutterL - colGap / 2;
+        ctx.beginPath(); ctx.moveTo(gx, cTop); ctx.lineTo(gx, chartTop + colFullH); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    // lanes
+    for(var c = 0; c < chart.column; c++){
+      ctx.fillStyle = (c % 2 === 0) ? th.laneA : th.laneB;
+      ctx.fillRect(cx + c*laneW, cTop, laneW, cH);
+    }
+    // 区切り（列）ごとの背景の交互表示
+    if(ci % 2 === 1){ ctx.fillStyle = th.sectionAlt; ctx.fillRect(cx, cTop, chartW, cH); }
+    // subdivision + beat + bar lines
+    for(var m = mStart; m <= mEnd; m++){
+      var y = posY(ci, m);
+      if(m < mEnd){
+        for(var q = 1; q < 16; q++){
+          if(q % 4 === 0) continue;
+          var yy = posY(ci, m + q/16);
+          ctx.strokeStyle = (q % 2 === 0) ? th.beatLine : th.subLine;
+          if(q % 2 !== 0 && !s.sub) continue;
+          ctx.globalAlpha = (q % 2 === 0) ? .55 : .8;
+          ctx.lineWidth = 1 * scale;
+          ctx.beginPath(); ctx.moveTo(cx, yy); ctx.lineTo(cx + chartW, yy); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        for(var bq = 1; bq < 4; bq++){
+          var yb = posY(ci, m + bq/4);
+          ctx.strokeStyle = th.beatLine; ctx.lineWidth = 1 * scale;
+          ctx.beginPath(); ctx.moveTo(cx, yb); ctx.lineTo(cx + chartW, yb); ctx.stroke();
+        }
+      }
+      // 区切りの境目は太い線にする
+      ctx.strokeStyle = th.barLine; ctx.lineWidth = (m === mStart || m === mEnd) ? 2.6*scale : 1.4*scale;
+      ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx + chartW, y); ctx.stroke();
+      if(s.bars && m < mEnd){
+        // 小節番号を左に大きく表示（小節の開始側：下→上では下端、上→下では上端）
+        var fsNum = Math.max(15*scale, Math.min(34*scale, measureH * 0.20));
+        ctx.font = "900 " + fsNum + "px 'IBM Plex Mono', monospace";
+        ctx.fillStyle = th.text;
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        var ny = (s.dir === "down") ? y + fsNum * 0.75 : y - fsNum * 0.75;
+        // 小節が短い設定では隣と重なるため、はみ出す場合は小節の中央寄りに置く
+        if(measureH < fsNum * 1.7) ny = (s.dir === "down") ? y + measureH/2 : y - measureH/2;
+        ctx.fillText(String(m + 1 + (chart._barOffset||0)), cx - 10*scale, ny);
+        ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+      }
+    }
+    // lane separators + 列の外枠
+    ctx.strokeStyle = th.laneLine; ctx.lineWidth = 1 * scale;
+    for(var v = 0; v <= chart.column; v++){
+      ctx.beginPath(); ctx.moveTo(cx + v*laneW, cTop); ctx.lineTo(cx + v*laneW, cBot); ctx.stroke();
+    }
+    ctx.strokeStyle = th.barLine; ctx.lineWidth = 2.4 * scale;
+    ctx.strokeRect(cx, cTop, chartW, cH);
+  }
+  // BPM markers（該当する列の中に描く）
+  if(s.bpm){
+    ctx.font = "600 " + (11.5*scale) + "px 'IBM Plex Mono', monospace";
+    chart.times.forEach(function(t){
+      if(t.pos > chart.totalBars) return;
+      var c = colOf(t.pos), cx = colX(c), y = posY(c, t.pos);
+      ctx.strokeStyle = th.bpm; ctx.lineWidth = 1.4 * scale;
+      ctx.setLineDash([6*scale, 4*scale]);
+      ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx + chartW, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = th.bpm; ctx.textAlign = "left";
+      ctx.fillText("♪" + t.bpm, cx + chartW + 8*scale, y + 4*scale);
+    });
+  }
+  // ホールド（列をまたぐ場合は列ごとに分割。半透明の塗り＋同じ色の枠）
+  var noteH = Math.max(2*scale, s.noteH * scale);
+  var noteWpx = laneW * (s.noteWPct / 100);
+  chart.notes.forEach(function(n){
+    if(n.end === null) return;
+    var cFrom = colOf(n.start), cTo = colOf(n.end);
+    for(var c = cFrom; c <= cTo; c++){
+      var segS = Math.max(n.start, colStart(c));
+      var segE = Math.min(n.end, colEnd(c));
+      if(segE <= segS) continue;
+      var hw = noteWpx * 0.74;
+      var x = colX(c) + n.col*laneW + (laneW - hw)/2;
+      var w = hw;
+      var y1 = posY(c, segS), y2 = posY(c, segE);
+      var top = Math.min(y1, y2), hgt = Math.abs(y2 - y1);
+      ctx.fillStyle = s.holdColor; ctx.globalAlpha = .34;
+      roundRect(ctx, x, top, w, hgt, 3*scale); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = s.holdColor; ctx.lineWidth = 1.6*scale;
+      roundRect(ctx, x, top, w, hgt, 3*scale); ctx.stroke();
+    }
+  });
+  // ノーツ（太いカプセル型）＋ホールドの頭・尻尾
+  // 隣り合うレーンは繋げない：同じ拍でもレーンごとに1つずつ分割して描く。
+  // ノーツ幅はレーン幅より狭く（初期設定80%）し、レーン間に隙間を空ける。
+  chart.notes.forEach(function(n){
+    var cs = colOf(n.start);
+    var x = colX(cs) + n.col*laneW + (laneW - noteWpx)/2;
+    drawNote(ctx, x, posY(cs, n.start), noteWpx, noteH, (n.end !== null ? s.holdColor : s.noteColor), scale);
+    if(n.end !== null){
+      var ce = colOf(n.end);
+      var xe = colX(ce) + n.col*laneW + (laneW - noteWpx)/2;
+      drawNote(ctx, xe, posY(ce, n.end), noteWpx, noteH, s.holdColor, scale);
+    }
+  });
+  // footer
+  ctx.fillStyle = th.sub;
+  ctx.font = "500 " + (11*scale) + "px 'Noto Sans JP', sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(state.fileName || "", 16*scale, H - 10*scale, W - 32*scale);
+  return { w: W, h: H, cols: numCols, perCol: perCol, panelH: Math.round(colFullH), totalBarsForLayout: chart.totalBars };
+}
+function drawNote(ctx, x, cy, w, h, color, scale){
+  // 太いカプセル型：角丸いっぱい＋上部の明るいハイライト＋下部の陰影
+  var y = cy - h/2, r = h/2;
+  ctx.save();
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.clip();
+  // 上部ハイライト
+  var grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, "rgba(255,255,255,.62)");
+  grad.addColorStop(0.42, "rgba(255,255,255,.16)");
+  grad.addColorStop(0.62, "rgba(255,255,255,0)");
+  grad.addColorStop(1, "rgba(0,0,0,.28)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+  // 上端の細い光沢ライン
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  ctx.fillRect(x + r*0.5, y + Math.max(1, h*0.10), Math.max(0, w - r), Math.max(1, h*0.14));
+  ctx.restore();
+  // 輪郭
+  ctx.strokeStyle = "rgba(0,0,0,.38)"; ctx.lineWidth = Math.max(1, 1.1*scale);
+  roundRect(ctx, x, y, w, h, r); ctx.stroke();
+}
+function roundRect(ctx, x, y, w, h, r){
+  r = Math.min(r, w/2, Math.max(0,h)/2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+var CANVAS_LIMIT = 16000;
+function singleColumnHeight(scale){
+  // 1列に全小節を並べた場合の高さ（目安）
+  var s = state.settings;
+  return Math.round((96 + 30) * scale + state.chart.totalBars * s.pxBeat * 4 * scale);
+}
+function renderPreview(){
+  if(!state.chart) return;
+  var dims = drawChart($("chart"), 1);
+  var s = state.settings, sc = s.scale;
+  var expW = dims.w * sc, expH = dims.h * sc;
+  var panelContentExp = dims.perCol * s.pxBeat * 4 * sc; // パネル本体の高さ（書き出し時）
+  var layout = dims.perCol + "小節/パネル × " + dims.cols + "パネル";
+  if(s.exportMode === "split"){
+    $("dims").textContent = "分割書き出し: " + layout + "（1枚あたり縦 約" + Math.round(expH).toLocaleString() + "px）";
+  } else {
+    $("dims").textContent = "書き出し時: " + expW.toLocaleString() + " × " + expH.toLocaleString() + " px ・ " + layout + " ・ 1パネル本体 約" + Math.round(panelContentExp).toLocaleString() + "px";
+  }
+  var pi = $("panelInfo");
+  if(pi) pi.textContent = "現在：1パネル " + dims.perCol + "小節 × " + dims.cols + "パネル ／ 1パネル本体の高さ 約" + Math.round(panelContentExp).toLocaleString() + "px（書き出し時）";
+  var warn = $("sizeWarn");
+  var msgs = [];
+  if(expH > CANVAS_LIMIT) msgs.push("書き出し画像の縦が " + expH.toLocaleString() + "px で Canvas上限（約16,000px）を超えます。折り返し小節数・1拍あたりの高さ・書き出し倍率のいずれかを下げてください。");
+  else if(s.panelMaxH > 0 && panelContentExp > s.panelMaxH * sc) msgs.push("1パネルの本体が 約" + Math.round(panelContentExp).toLocaleString() + "px で、パネル高さの目安 " + (s.panelMaxH*sc).toLocaleString() + "px を超えています。折り返し小節数を減らすと目安に収まります。");
+  if(expW > CANVAS_LIMIT) msgs.push("書き出し画像の横が " + expW.toLocaleString() + "px で Canvas上限を超えます。折り返し小節数を増やす（パネル数を減らす）か、レーン幅・倍率を下げてください。");
+  if(msgs.length){ warn.textContent = "警告：" + msgs.join(" "); warn.classList.add("show"); }
+  else warn.classList.remove("show");
+  var ew = $("exportWarn");
+  if(ew && s.exportMode === "split" && dims.cols > 1){
+    ew.textContent = "分割書き出しではパネルごとに " + dims.cols + " 枚のPNGを順番にダウンロードします。";
+    ew.style.color = "var(--accent)"; ew.classList.add("show");
+  } else if(ew){ ew.classList.remove("show"); }
+}
+
+/* ---------- export ---------- */
+function cleanName(s){ return (s || "").replace(/[\\\/:*?"<>|]/g, "_").trim(); }
+function baseName(){
+  var songPart = cleanName(state.chart.title) || "malody-chart";
+  var verPart = cleanName(state.chart.version);
+  return verPart ? (songPart + "_" + verPart) : songPart;
+}
+function downloadCanvas(canvas, filename){
+  return new Promise(function(resolve){
+    canvas.toBlob(function(blob){
+      if(!blob){ resolve(false); return; }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); resolve(true); }, 350);
+    }, "image/png");
+  });
+}
+function makeSubChart(orig, startBar, endBar){
+  var subNotes = [];
+  orig.notes.forEach(function(n){
+    if(n.end !== null){
+      if(n.end <= startBar || n.start >= endBar) return;
+      subNotes.push({ col:n.col, start:Math.max(n.start, startBar) - startBar, end:Math.min(n.end, endBar) - startBar });
+    } else if(n.start >= startBar && n.start < endBar){
+      subNotes.push({ col:n.col, start:n.start - startBar, end:null });
+    }
+  });
+  var subTimes = [];
+  orig.times.forEach(function(t){
+    if(t.pos >= startBar && t.pos < endBar) subTimes.push({ pos:t.pos - startBar, bpm:t.bpm });
+  });
+  if(subTimes.length === 0){
+    // 区間の開始時点のBPMを引き継ぐ
+    var cur = orig.times[0];
+    orig.times.forEach(function(t){ if(t.pos <= startBar) cur = t; });
+    if(cur) subTimes.push({ pos:0, bpm:cur.bpm });
+  }
+  var sub = {};
+  for(var k in orig) sub[k] = orig[k];
+  sub.notes = subNotes;
+  sub.times = subTimes;
+  sub.totalBars = endBar - startBar;
+  sub.longs = subNotes.filter(function(n){ return n.end !== null; }).length;
+  // 小節番号を元の番号で表示するため、開始小節のオフセットを持たせる
+  sub._barOffset = startBar;
+  // 分割した1枚は丸ごと1パネルとして描く
+  sub._forceBars = endBar - startBar;
+  return sub;
+}
+$("exportBtn").addEventListener("click", async function(){
+  if(!state.chart) return;
+  var btn = $("exportBtn");
+  btn.disabled = true;
+  try {
+    if(state.settings.exportMode !== "split"){
+      // 折り返し書き出し：プレビューと同じパネル折り返しで1枚に描く
+      var off = document.createElement("canvas");
+      drawChart(off, state.settings.scale);
+      var ok1 = await downloadCanvas(off, baseName() + ".png");
+      if(!ok1) showMsg("PNGの生成に失敗しました。画像が大きすぎる可能性があります。折り返し小節数を減らすか、「パネルごとに分割」にするか、倍率を下げて試してください", "err");
+      else showMsg("PNGをダウンロードしました", "ok");
+      return;
+    }
+    // 分割書き出し：折り返し小節数（現在のパネル単位）ごとに1枚
+    var orig = state.chart;
+    var secBars = effectiveBarsPerPanel(orig, state.settings);
+    var total = orig.totalBars;
+    var count = Math.ceil(total / secBars);
+    if(count <= 1){
+      var off2 = document.createElement("canvas");
+      drawChart(off2, state.settings.scale);
+      var ok2 = await downloadCanvas(off2, baseName() + ".png");
+      if(!ok2) showMsg("PNGの生成に失敗しました。倍率を下げて試してください", "err");
+      else showMsg("PNGをダウンロードしました", "ok");
+      return;
+    }
+    var done = 0;
+    for(var i = 0; i < count; i++){
+      var sBar = i * secBars, eBar = Math.min(total, (i + 1) * secBars);
+      state.chart = makeSubChart(orig, sBar, eBar);
+      var cvs = document.createElement("canvas");
+      try { drawChart(cvs, state.settings.scale); } finally {
+        state.chart = orig;
+      }
+      var pad = function(v){ return String(v).padStart(3, "0"); };
+      var fname = baseName() + "_bars" + pad(sBar + 1) + "-" + pad(eBar) + ".png";
+      var ok = await downloadCanvas(cvs, fname);
+      if(!ok){ showMsg("PNGの生成に失敗しました（" + (i+1) + "枚目）。倍率を下げて試してください", "err"); return; }
+      done++;
+      showMsg("分割PNGを書き出しています… " + done + " / " + count + " 枚", "ok");
+    }
+    showMsg("分割PNG " + count + " 枚をダウンロードしました", "ok");
+    renderPreview();
+  } catch(e){
+    showMsg("書き出しエラー：" + (e.message || e), "err");
+    if(state.chart) renderPreview();
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- sample chart ---------- */
+function buildSample(){
+  var notes = [], times = [{ beat:[0,0,1], bpm:152 }];
+  var pat4 = [[0],[2],[1],[3],[0,3],[1],[2],[0],[3],[1,2],[0],[2],[3],[1],[0,3],[2]];
+  for(var m = 0; m < 12; m++){
+    for(var i = 0; i < 16; i++){
+      var cols = (i % 4 === 0) ? pat4[(m*3 + i/4) % pat4.length] : (i % 2 === 0 ? [ (m + i/2) % 4 ] : null);
+      if(!cols) continue;
+      cols.forEach(function(c){
+        var n = { beat:[m, i, 16], column:c };
+        if(m >= 4 && i === 0 && c % 2 === 0) n.endbeat = [m, 8, 16];
+        notes.push(n);
+      });
+    }
+  }
+  times.push({ beat:[8,0,1], bpm:168 });
+  var raw = {
+    meta:{ $ver:0, creator:"Sample", version:"Lv.10 [Sample]", id:0, mode:0,
+      song:{ title:"サンプル譜面（お試し用）", artist:"Demo", id:0 },
+      mode_ext:{ column:4 } },
+    time: times, note: notes, effect:[], extra:{ test:{ divide:4, speed:100, save:0, lock:0, edit_mode:0 } }
+  };
+  return JSON.stringify(raw);
+}
+$("sampleBtn").addEventListener("click", function(){
+  $("chooser").classList.remove("show"); state.mcFiles = [];
+  try { setChart(parseChart(buildSample(), "sample_4k.mc"), "sample_4k.mc"); showMsg("サンプル譜面を表示しています。お持ちの .mc / .mcz でも同じように出力できます", "ok"); }
+  catch(e){ showMsg("サンプル生成エラー：" + e.message, "err"); }
+});
+
+/* ---------- inputs ---------- */
+var drop = $("drop"), fileInput = $("fileInput");
+/* 「ファイルを選ぶ」は <label for="fileInput"> なので、タップでブラウザ標準の
+   ファイルピッカーが直接開く（JSで click() を呼ぶと iOS で二重起動／無反応になるため付けない） */
+fileInput.addEventListener("change", function(){ if(fileInput.files[0]) loadFile(fileInput.files[0]); fileInput.value = ""; });
+["dragenter","dragover"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("drag"); }); });
+["dragleave","drop"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("drag"); }); });
+drop.addEventListener("drop", function(e){ var f = e.dataTransfer.files && e.dataTransfer.files[0]; if(f) loadFile(f); });
+
+function bindRange(id, outId, key, suffix){
+  $(id).addEventListener("input", function(){
+    state.settings[key] = parseInt(this.value, 10);
+    $(outId).textContent = this.value + suffix;
+    renderPreview();
+  });
+}
+bindRange("rBeat", "oBeat", "pxBeat", "px");
+bindRange("rLane", "oLane", "laneW", "px");
+bindRange("rNoteH", "oNoteH", "noteH", "px");
+bindRange("rNoteW", "oNoteW", "noteWPct", "%");
+function bindColor(id, hexId, key){
+  $(id).addEventListener("input", function(){
+    state.settings[key] = this.value;
+    $(hexId).textContent = this.value;
+    renderPreview();
+  });
+}
+bindColor("cNote", "hexNote", "noteColor");
+bindColor("cHold", "hexHold", "holdColor");
+
+function bindSeg(id, fn){
+  $(id).addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    fn(b);
+  });
+}
+function setWrapBars(v, source){
+  v = Math.round(Number(v) || PANEL_DEFAULT_BARS);
+  if(v < 1) v = 1; if(v > 200) v = 200;
+  state.settings.perCol = v;
+  // 「小節数で決める」以外で触った場合は、指定がすぐ効くようモードも切り替える
+  if(state.settings.panelMode !== "bars"){
+    state.settings.panelMode = "bars";
+    var pm = $("segPanelMode");
+    if(pm) pm.querySelectorAll("button").forEach(function(x){ x.classList.toggle("sel", x.dataset.v === "bars"); });
+  }
+  if(source !== "range") $("rWrapBars").value = Math.min(48, Math.max(4, v));
+  if(source !== "number") $("nWrapBars").value = v;
+  $("oWrapBars").textContent = v + "小節";
+  var seg = $("segPerCol");
+  if(seg) seg.querySelectorAll("button").forEach(function(x){ x.classList.toggle("sel", parseInt(x.dataset.v, 10) === v); });
+  renderPreview();
+}
+$("rWrapBars").addEventListener("input", function(){ setWrapBars(this.value, "range"); });
+$("nWrapBars").addEventListener("input", function(){ if(this.value !== "") setWrapBars(this.value, "number"); });
+$("nWrapBars").addEventListener("change", function(){ if(this.value === "") setWrapBars(PANEL_DEFAULT_BARS, "number"); });
+bindSeg("segPerCol", function(b){ setWrapBars(parseInt(b.dataset.v, 10), "seg"); });
+bindSeg("segPanelMode", function(b){ state.settings.panelMode = b.dataset.v; markSeg("segPanelMode", b); renderPreview(); });
+bindSeg("segPanelMax", function(b){ state.settings.panelMaxH = parseInt(b.dataset.v, 10); markSeg("segPanelMax", b); renderPreview(); });
+$("rPanels").addEventListener("input", function(){
+  state.settings.panelCount = parseInt(this.value, 10);
+  $("oPanels").textContent = this.value + "パネル";
+  renderPreview();
+});
+bindSeg("segDir", function(b){ state.settings.dir = b.dataset.v; markSeg("segDir", b); renderPreview(); });
+bindSeg("segTheme", function(b){ state.settings.theme = b.dataset.v; markSeg("segTheme", b); renderPreview(); });
+bindSeg("segScale", function(b){ state.settings.scale = parseInt(b.dataset.v, 10); markSeg("segScale", b); renderPreview(); });
+bindSeg("segExport", function(b){ state.settings.exportMode = b.dataset.v; markSeg("segExport", b); renderPreview(); });
+bindSeg("segOpts", function(b){
+  b.classList.toggle("sel");
+  var on = b.classList.contains("sel");
+  if(b.dataset.v === "bars") state.settings.bars = on;
+  if(b.dataset.v === "bpm") state.settings.bpm = on;
+  if(b.dataset.v === "sub") state.settings.sub = on;
+  renderPreview();
+});
+function markSeg(id, btn){
+  $(id).querySelectorAll("button").forEach(function(x){ x.classList.toggle("sel", x === btn); });
+}
+})();
+</script>
+</body>
+</html>
