@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131b">
+<title>Malody Chart Visualizer</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1017;--panel:#171c27;--panel2:#202737;--line:#30394b;--text:#edf2fb;--muted:#9ca9bd;--accent:#7c9cff;--accent2:#9d85ff;--good:#65d6a5;--warn:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#1b2540 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:28px 18px 60px}.hero{margin-bottom:22px}.eyebrow{color:#9db4ff;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}.hero h1{font-size:clamp(26px,5vw,40px);line-height:1.12;margin:8px 0}.hero p{color:var(--muted);margin:8px 0 0}.panel{background:linear-gradient(145deg,rgba(27,34,49,.97),rgba(19,24,35,.97));border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 14px 40px #0003}.panel h2{font-size:17px;margin:0 0 14px}.upload{border:1.5px dashed #53617c;border-radius:14px;padding:26px 16px;text-align:center;background:#111725;cursor:pointer;transition:.2s}.upload:hover,.upload.drag{border-color:var(--accent);background:#17213a}.upload strong{display:block;font-size:17px}.upload span{display:block;color:var(--muted);font-size:13px;margin-top:5px}input[type=file]{display:none}.fileinfo{margin-top:12px;color:var(--good);font-size:13px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}.field input,.field select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#101622;color:var(--text);font:inherit}.hint{font-size:12px;color:var(--muted);margin-top:5px}.checks{display:flex;gap:10px;flex-wrap:wrap}.choice{display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid var(--line);background:#111725;border-radius:10px;cursor:pointer}.choice input{accent-color:var(--accent)}button{border:0;border-radius:11px;padding:12px 18px;background:linear-gradient(110deg,var(--accent),var(--accent2));color:#fff;font-weight:800;font-size:14px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.secondary{background:#293348;border:1px solid #3c4962}.status{margin-top:14px;color:var(--muted);font-size:13px;white-space:pre-wrap}.status.error{color:#ff9d9d}.status.ok{color:var(--good)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}.stat{background:#101622;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:21px}.stat span{font-size:12px;color:var(--muted)}.preview{display:flex;gap:12px;overflow:auto;padding:4px 2px 12px}.thumb{flex:0 0 190px;background:#0a0d13;border:1px solid var(--line);border-radius:10px;padding:8px}.thumb img{width:100%;height:auto;display:block}.thumb small{display:block;color:var(--muted);margin-top:6px}.foot{font-size:12px;color:var(--muted);line-height:1.7}.hidden{display:none!important}
+@media(max-width:650px){.wrap{padding:20px 12px 40px}.panel{padding:15px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="hero">
+ <div class="eyebrow">Malody · Chart utility</div>
+ <h1>Malody Chart Visualizer</h1>
+ <p>Malodyのキー譜面を読み込み、一定小節ごとの縦長レーン画像に変換します。</p>
+</header>
+<section class="panel">
+ <h2>① 譜面ファイル</h2>
+ <label class="upload" id="dropzone" for="file">
+  <strong>ここをタップして .mcz を選択</strong>
+  <span>ファイルをドラッグ＆ドロップすることもできます</span>
+ </label>
+ <input id="file" type="file" accept=".mcz,.zip">
+ <div id="fileinfo" class="fileinfo">ファイル未選択</div>
+ <div id="stats" class="stats hidden"></div>
+</section>
+<section class="panel">
+ <h2>② 画像設定</h2>
+ <div class="grid">
+  <div class="field"><label for="bars">1枚あたりの小節数</label><input id="bars" type="number" min="1" max="64" step="1" value="4"><div class="hint">1〜64小節。譜面をこの小節数ごとに分割します。</div></div>
+  <div class="field"><label for="height">1小節あたりの高さ</label><select id="height"><option value="120">120 px（コンパクト）</option><option value="160" selected>160 px（標準）</option><option value="200">200 px（見やすい）</option><option value="240">240 px（高解像度）</option></select></div>
+  <div class="field"><label for="mirror">配置パターン</label><select id="mirror"><option value="normal">通常のみ</option><option value="mirror">ミラーのみ</option><option value="both" selected>通常＋ミラー両方</option></select></div>
+  <div class="field"><label for="theme">レーン配色</label><select id="theme"><option value="dark" selected>ダーク</option><option value="light">ライト</option></select></div>
+ </div>
+ <div class="hint" style="margin-top:12px">Random / Super Randomなどのランダム配置変換は行いません。ミラーは左右反転のみです。</div>
+ <div class="actions"><button id="generate" disabled>画像を生成する</button><button id="reset" class="secondary">リセット</button></div>
+ <div id="status" class="status">.mczファイルを選択してください。</div>
+</section>
+<section id="result" class="panel hidden">
+ <h2>③ 生成結果</h2>
+ <div id="resultinfo" class="hint"></div>
+ <div class="actions"><button id="downloadZip">生成した画像をすべてZIP保存</button></div>
+ <div class="hint">画像は小節単位で分割して個別に生成します。巨大な1枚のCanvasを作らないため、ブラウザの最大画像サイズに達しにくくなります。ZIPには分割PNGをすべて格納します。</div>
+ <div id="preview" class="preview"></div>
+</section>
+<section class="panel">
+ <h2>対応仕様・注意事項</h2>
+ <p class="foot">・Malodyのキー譜面（4〜10レーンを想定）に対応。レーン数は譜面データの mode_ext.column から自動取得します。<br>
+ ・ノーツ、ロングノーツ、BPM変化、小節線を描画します。ノーツ位置は譜面データの beat / column を使用します。<br>
+ ・通常／ミラーの個別生成と同時生成に対応。ミラーは column を「レーン数 − 1 − column」に変換します。<br>
+ ・処理はブラウザ内で行い、譜面ファイルをサーバーへ送信しません。<br>
+ ・この初版はキー譜面の基本描画版です。特殊なスクロール速度・演出・独自ノーツ表現は、譜面サンプルを追加確認してから拡張します。</p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let chart=null, outputs=[], currentFileName='chart';
+const fileInput=$('file'), drop=$('dropzone');
+function setStatus(msg,kind=''){ $('status').textContent=msg; $('status').className='status '+kind; }
+function beatValue(b){ if(!Array.isArray(b)||b.length<3)return 0; const bar=Number(b[0])||0, n=Number(b[1])||0, d=Number(b[2])||1; return bar*4+n*4/(d||1); }
+function beatBar(b){return beatValue(b)/4;}
+function nice(n){return Number(n).toLocaleString('ja-JP');}
+function showStats(d){
+ const m=d.meta||{}, col=Number(m.mode_ext?.column||0), notes=(d.note||[]).filter(n=>Number.isInteger(n.column));
+ const ln=notes.filter(n=>n.endbeat).length, bpmEvents=d.time||[];
+ const vals=[['レーン数',col+'K'],['ノーツ数',nice(notes.length)],['ロングノーツ',nice(ln)],['BPMイベント',nice(bpmEvents.length)]];
+ $('stats').innerHTML=vals.map(([a,b])=>`<div class="stat"><b>${b}</b><span>${a}</span></div>`).join('');
+ $('stats').classList.remove('hidden');
+}
+async function loadFile(file){
+ if(!file)return;
+ chart=null;outputs=[];$('generate').disabled=true;$('result').classList.add('hidden');$('stats').classList.add('hidden');
+ $('fileinfo').textContent='読み込み中: '+file.name; setStatus('MCZを展開して譜面データを解析しています…');
+ try{
+  if(typeof JSZip==='undefined')throw new Error('ZIPライブラリを読み込めません。インターネット接続を確認してください。');
+  const zip=await JSZip.loadAsync(file);
+  const mcName=Object.keys(zip.files).find(n=>n.toLowerCase().endsWith('.mc'));
+  if(!mcName)throw new Error('アーカイブ内に .mc 譜面データが見つかりません。');
+  const data=JSON.parse(await zip.files[mcName].async('string'));
+  const columns=Number(data.meta?.mode_ext?.column);
+  if(!Number.isInteger(columns)||columns<1)throw new Error('レーン数（meta.mode_ext.column）を取得できません。');
+  if(Number(data.meta?.mode)!==0)throw new Error('このファイルはMalodyのキー譜面(mode 0)ではありません。');
+  const notes=(data.note||[]).filter(n=>Number.isInteger(n.column)&&Array.isArray(n.beat));
+  if(!notes.length)throw new Error('描画可能なノーツが見つかりません。');
+  chart={data,columns,notes,mcName};currentFileName=file.name.replace(/\.(mcz|zip)$/i,'').replace(/[^\w\-ぁ-んァ-ヶ一-龠]+/g,'_');
+  $('fileinfo').textContent='読み込み完了: '+file.name+' / '+columns+'K';
+  showStats(data);$('generate').disabled=false;setStatus('解析完了。画像設定を確認して「画像を生成する」を押してください。','ok');
+ }catch(e){$('fileinfo').textContent='読み込み失敗: '+file.name;setStatus(e.message||String(e),'error');}
+}
+fileInput.addEventListener('change',e=>loadFile(e.target.files[0]));
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');loadFile(e.dataTransfer.files[0])});
+function drawSegment({startBar,endBar,columns,notes,data,mirror,pxPerBar,theme,index,total}){
+ const width= Math.max(700,columns*115+100), height=Math.max(240,Math.round((endBar-startBar)*pxPerBar));
+ const scale=window.devicePixelRatio>1?1:1;
+ const canvas=document.createElement('canvas');canvas.width=width*scale;canvas.height=height*scale;
+ const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const dark=theme==='dark', bg=dark?'#0b0f17':'#f4f6fa', laneA=dark?'#141b28':'#ffffff',laneB=dark?'#111722':'#edf1f7',line=dark?'#344057':'#c7cfdd',minor=dark?'#263145':'#dce2ec',fg=dark?'#e8eef9':'#263247',muted=dark?'#91a0b8':'#69758a',noteColor=dark?'#79a8ff':'#326bd8',lnColor=dark?'#b18cff':'#7650c7';
+ ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
+ const left=66,right=20,laneW=(width-left-right)/columns;
+ // lanes
+ for(let c=0;c<columns;c++){ctx.fillStyle=c%2?laneB:laneA;ctx.fillRect(left+c*laneW,0,laneW,height);ctx.strokeStyle=line;ctx.lineWidth=1;ctx.strokeRect(left+c*laneW,0,laneW,height);}
+ // horizontal measure/beat lines
+ const firstBeat=Math.floor(startBar*4),lastBeat=Math.ceil(endBar*4);
+ for(let beat=firstBeat;beat<=lastBeat;beat++){
+  const y=(beat/4-startBar)*pxPerBar;
+  if(y<0||y>height)continue;
+  const isBar=beat%4===0;
+  ctx.strokeStyle=isBar?line:minor;ctx.lineWidth=isBar?1.5:0.7;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(width-right,y);ctx.stroke();
+  if(isBar){ctx.fillStyle=muted;ctx.font='11px system-ui';ctx.textAlign='right';ctx.fillText(String(beat/4),left-9,y+4);}
+ }
+ // notes
+ const sorted=notes.slice().sort((a,b)=>beatValue(a.beat)-beatValue(b.beat));
+ for(const n of sorted){
+  const b=beatBar(n.beat), eb=n.endbeat?beatBar(n.endbeat):b;
+  if(b<startBar||b>=endBar)continue;
+  const col=mirror?columns-1-n.column:n.column;if(col<0||col>=columns)continue;
+  const x=left+col*laneW+laneW*.13, w=laneW*.74;
+  const y=(b-startBar)*pxPerBar, noteH=Math.max(5,pxPerBar/30);
+  if(n.endbeat){
+   const ey=(Math.min(eb,endBar)-startBar)*pxPerBar;
+   const h=Math.max(noteH,ey-y);
+   ctx.fillStyle=lnColor;ctx.globalAlpha=.28;ctx.fillRect(x,y,w,h);ctx.globalAlpha=1;
+   ctx.fillStyle=lnColor;ctx.fillRect(x,y,w,Math.max(5,noteH));ctx.fillRect(x,Math.max(y,ey-5),w,5);
+   ctx.strokeStyle=lnColor;ctx.lineWidth=1.5;ctx.strokeRect(x,y,w,h);
+  }else{ctx.fillStyle=noteColor;ctx.fillRect(x,y,w,noteH);ctx.fillStyle=dark?'#dce9ff':'#fff';ctx.fillRect(x,y,w,Math.max(1,noteH*.22));}
+ }
+ // bpm labels in segment
+ for(const ev of (data.time||[])){
+  const b=beatBar(ev.beat);if(b<startBar||b>=endBar)continue;
+  const y=(b-startBar)*pxPerBar;ctx.fillStyle=dark?'#ffca77':'#9b5b00';ctx.font='bold 11px system-ui';ctx.textAlign='left';ctx.fillText('BPM '+ev.bpm,left+5,Math.max(12,y-5));
+ }
+ // header/footer
+ ctx.fillStyle=fg;ctx.font='bold 14px system-ui';ctx.textAlign='left';ctx.fillText(`${columns}K  ${mirror?'MIRROR':'NORMAL'}`,left,18);
+ ctx.fillStyle=muted;ctx.font='11px system-ui';ctx.textAlign='right';ctx.fillText(`${startBar} - ${endBar} bars  ·  ${index+1}/${total}`,width-right,height-8);
+ return canvas;
+}
+function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG変換に失敗しました')), 'image/png'));}
+async function generate(){
+ if(!chart)return;
+ const bars=Math.floor(Number($('bars').value)),px=Number($('height').value),mode=$('mirror').value,theme=$('theme').value;
+ if(!Number.isInteger(bars)||bars<1||bars>64){setStatus('小節数は1〜64の整数で指定してください。','error');return;}
+ const maxBeat=chart.notes.reduce((m,n)=>Math.max(m,beatBar(n.endbeat||n.beat)),0);
+ const end=Math.max(1,Math.floor(maxBeat)+1);
+ // Keep each PNG canvas below a conservative 8192px height, even on mobile browsers.
+ const safeBars=Math.max(1,Math.min(bars,Math.floor(8192/px)));
+ const segments=Math.ceil(end/safeBars);
+ const variants=mode==='both'?[false,true]:[mode==='mirror'];
+ outputs=[];$('preview').innerHTML='';$('generate').disabled=true;
+ try{
+  let done=0,total=segments*variants.length;
+  for(const mirror of variants){
+   const variantName=mirror?'MIRROR':'NORMAL';
+   for(let i=0;i<segments;i++){
+    const start=i*safeBars,finish=Math.min((i+1)*safeBars,end);
+    const canvas=drawSegment({startBar:start,endBar:finish,columns:chart.columns,notes:chart.notes,data:chart.data,mirror,pxPerBar:px,theme,index:i,total:segments});
+    const blob=await canvasBlob(canvas),name=`${currentFileName}_${variantName}_${String(i+1).padStart(3,'0')}_bars_${start}-${finish}.png`;
+    outputs.push({name,blob,mirror,start,finish});
+    done++;setStatus(`画像を生成中… ${done}/${total}`);
+   }
+  }
+  // preview first few
+  for(const o of outputs.slice(0,8)){
+   const url=URL.createObjectURL(o.blob),wrap=document.createElement('div');wrap.className='thumb';
+   const img=document.createElement('img');img.src=url;img.alt=o.name;
+   const cap=document.createElement('small');cap.textContent=o.name;
+   wrap.append(img,cap);$('preview').append(wrap);
+  }
+  $('resultinfo').textContent=`${chart.columns}K / ${chart.notes.length.toLocaleString()} notes / ${segments}区間 × ${variants.length}パターン`+(safeBars<bars?`（画像サイズ制限対策のため、1枚${safeBars}小節に自動分割）`:'');
+  $('result').classList.remove('hidden');setStatus(`生成完了。分割PNG ${outputs.length}枚を作成しました。ZIP保存からすべてダウンロードできます。`,'ok');
+ }catch(e){setStatus(e.message||String(e),'error');}
+ finally{$('generate').disabled=false;}
+}
+$('generate').addEventListener('click',generate);
+$('downloadZip').addEventListener('click',async()=>{
+ if(!outputs.length)return;
+ const button=$('downloadZip');button.disabled=true;setStatus('PNG画像をZIPにまとめています…');
+ try{
+  const z=new JSZip();
+  for(const o of outputs)z.file(o.name,o.blob);
+  const blob=await z.generateAsync({type:'blob'},meta=>setStatus(`ZIP作成中… ${Math.floor(meta.percent)}%`));
+  downloadBlob(blob,`${currentFileName}_chart_images.zip`);
+  setStatus(`ZIPを作成しました。PNG ${outputs.length}枚を保存します。`,'ok');
+ }catch(e){setStatus('ZIP作成に失敗しました: '+(e.message||String(e)),'error');}
+ finally{button.disabled=false;}
+});
+function downloadBlob(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
+$('reset').addEventListener('click',()=>{chart=null;outputs=[];fileInput.value='';$('fileinfo').textContent='ファイル未選択';$('stats').classList.add('hidden');$('result').classList.add('hidden');$('generate').disabled=true;setStatus('.mczファイルを選択してください。');});
+</script>
+</body>
+</html>
